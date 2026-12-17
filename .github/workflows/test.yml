@@ -1,0 +1,102 @@
+# Copyright (C) 2026 KnightHat
+# SPDX-License-Identifier: Apache-2.0
+
+name: Test
+
+# Only for a change that can change a result, not for a README or an example. Running it by hand
+# ignores this, and picks Offline, Live or Both.
+#
+# The offline tests run for a push and for a pull request. The live tests ask the real services, so
+# they run for a push only: a pull request is somebody else's code, and it would spend the requests
+# the services allow.
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/test.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/test.yml'
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: Which tests to run
+        type: choice
+        options:
+          - Offline
+          - Live
+          - Both
+        default: Both
+
+permissions:
+  contents: read
+
+# A newer commit replaces the run of an older one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    # A push and a pull request always run them; a manual run, when asked for
+    if: github.event_name != 'workflow_dispatch' || inputs.tests != 'Live'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Also compiles every target, and runs the JVM tests and Linux x64
+          - name: Offline, JVM, Android, JS, Wasm, Linux
+            os: ubuntu-latest
+            tasks: build
+          # The simulators need a Mac
+          - name: Offline, Apple
+            os: macos-latest
+            tasks: iosSimulatorArm64Test macosArm64Test tvosSimulatorArm64Test watchosSimulatorArm64Test
+          - name: Offline, Windows
+            os: windows-latest
+            tasks: mingwX64Test
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew ${{ matrix.tasks }} --continue
+
+  live:
+    name: Live
+    # Not for a pull request, see the top; a manual run, when asked for
+    if: >-
+      github.event_name == 'push'
+      || (github.event_name == 'workflow_dispatch' && inputs.tests != 'Offline')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One at a time across runs, the services limit requests
+    concurrency:
+      group: live-test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      # Needs the network and nothing else, no accounts or secrets
+      - run: ./gradlew liveTests
