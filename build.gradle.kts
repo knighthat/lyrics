@@ -107,5 +107,25 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
         }
+        // Real services, only for the live tests
+        jvmTest.dependencies {
+            implementation(libs.ktor.client.cio)
+        }
     }
+}
+
+// Live tests ask the real services, so `jvmTest` skips them and `liveTests` runs only them
+val jvmTest = tasks.named<Test>("jvmTest") {
+    filter.excludeTestsMatching("*LiveTest")
+}
+tasks.register<Test>("liveTests") {
+    description = "Runs the tests that ask the real lyrics services; needs the network"
+    group = "verification"
+    dependsOn("jvmTestClasses")
+    testClassesDirs = files(jvmTest.map { it.testClassesDirs })
+    classpath = files(jvmTest.map { it.classpath })
+    useJUnit()
+    filter.includeTestsMatching("*LiveTest")
+    // The services change, so a passing run says nothing about the next
+    outputs.upToDateWhen { false }
 }
