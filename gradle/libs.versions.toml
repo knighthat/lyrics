@@ -1,0 +1,25 @@
+# Copyright (C) 2026 KnightHat
+# SPDX-License-Identifier: Apache-2.0
+
+[versions]
+agp = "9.5.3"
+coroutines = "1.11.0"
+kotlin = "2.5.0"
+kreate-common = "v2026.12.17"
+ktor = "3.6.2"
+minSdk = "24"
+okio = "3.18.2"
+serialization = "1.13.0"
+
+[libraries]
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+kreate-common = { module = "com.github.knighthat:kreate-common", version.ref = "kreate-common" }
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
+
+[plugins]
+android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

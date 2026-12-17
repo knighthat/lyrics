@@ -1,0 +1,316 @@
+/*
+ * Copyright (C) 2026 KnightHat
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package me.knighthat.lyrics
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import me.knighthat.kreate.common.LyricsProvider
+import me.knighthat.kreate.common.LyricsSync
+import me.knighthat.kreate.common.Origin
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
+import kotlin.test.Test
+import okio.IOException
+import kotlin.time.Duration.Companion.seconds
+
+class LyricsSourcesTest {
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val query = LyricsQuery(
+        songId = "s1",
+        origin = Origin.LOCAL,
+        title = "Song",
+        artists = listOf("Artist"),
+        duration = 200.seconds,
+    )
+
+    /** Every request is answered by [answer], and kept in [requests]. */
+    private val requests = mutableListOf<HttpRequestData>()
+
+    private fun client(answer: (HttpRequestData) -> Pair<HttpStatusCode, String>) =
+        HttpClient(MockEngine { request ->
+            requests += request
+            val [status, body] = answer(request)
+            respond(body, status)
+        })
+
+    private fun lrcLibEntry(
+        duration: Double,
+        plain: String? = null,
+        synced: String? = null,
+        instrumental: Boolean = false,
+    ) = """{"duration":$duration,"instrumental":$instrumental,""" +
+            """"plainLyrics":${JsonPrimitive(plain)},"syncedLyrics":${JsonPrimitive(synced)}}"""
+
+    @Test
+    fun lrcLibGivesTheMostFinelyTimedEntryOfTheSameLength() = runTest {
+        val body = listOf(
+            lrcLibEntry(200.0, plain = "plain"),
+            lrcLibEntry(260.0, synced = "[00:01.00]<00:01.00>other <00:01.50>version"),
+            lrcLibEntry(201.0, plain = "plain", synced = "[00:01.00]line"),
+        ).joinToString(",", "[", "]")
+        val source = LrcLibSource(client { HttpStatusCode.OK to body }, json, "Test/1.0", "test-app-id")
+
+        val found = source.find(query)!!
+
+        assertEquals("[00:01.00]line", found.text)
+        assertEquals(LyricsSync.LINE, found.sync)
+        assertEquals(LyricsProvider.LRCLIB, found.source)
+        assertEquals("Song", requests.single().url.parameters["track_name"])
+        assertEquals("Artist", requests.single().url.parameters["artist_name"])
+    }
+
+    @Test
+    fun lrcLibSeesWordTiming() = runTest {
+        val body = "[${lrcLibEntry(200.0, synced = "[00:01.00]<00:01.00>la <00:01.50>la")}]"
+
+        val found =
+            LrcLibSource(client { HttpStatusCode.OK to body }, json, "Test/1.0", "test-app-id").find(query)!!
+
+        assertEquals(LyricsSync.WORD, found.sync)
+    }
+
+    @Test
+    fun lrcLibReadsWordTimingFromTheLyricsfile() = runTest {
+        val yaml = """
+            version: '1.0'
+            lines:
+            - text: I'm gone
+              start_ms: 1000
+              end_ms: 3000
+              words:
+              - text: 'I''m '
+                start_ms: 1000
+              - text: gone
+                start_ms: 2000
+            plain: |-
+              I'm gone
+        """.trimIndent()
+        val body = "[${
+            lrcLibEntry(200.0, synced = "[00:01.00]I'm gone")
+                .dropLast(1)
+        },\"lyricsfile\":${JsonPrimitive(yaml)}}]"
+
+        val found =
+            LrcLibSource(client { HttpStatusCode.OK to body }, json, "Test/1.0", "test-app-id").find(query)!!
+
+        assertEquals(LyricsSync.WORD, found.sync)
+        assertEquals("[00:01.000]<00:01.000>I'm <00:02.000>gone<00:03.000>", found.text)
+    }
+
+    @Test
+    fun lrcLibHasNothingForAnInstrumentalOrNoEntry() = runTest {
+        val instrumental = "[${lrcLibEntry(200.0, instrumental = true)}]"
+
+        assertNull(
+            LrcLibSource(
+                client { HttpStatusCode.OK to instrumental },
+                json,
+                "1.0"
+            ).find(query)
+        )
+        assertNull(
+            LrcLibSource(client { HttpStatusCode.OK to "[]" }, json, "Test/1.0", "test-app-id").find(
+                query
+            )
+        )
+    }
+
+    @Test
+    fun lrcLibNamesTheAppAndItsVersion() = runTest {
+        LrcLibSource(client { HttpStatusCode.OK to "[]" }, json, "Test/3.1 ( https://example.com )", "test-app-id").find(query)
+
+        val headers = requests.single().headers
+        assertEquals("test-app-id", headers["Lrclib-App-Id"])
+        assertEquals(
+            "Test/3.1 ( https://example.com )",
+            headers[HttpHeaders.UserAgent]
+        )
+    }
+
+    @Test
+    fun lrcLibAsksWithoutTheAppIdOnceItIsRefused() = runTest {
+        val source = LrcLibSource(client { request ->
+            if ("Lrclib-App-Id" in request.headers) HttpStatusCode.Unauthorized to ""
+            else HttpStatusCode.OK to "[]"
+        }, json, "Test/1.0", "test-app-id")
+
+        assertNull(source.find(query))
+        assertNull(source.find(query))
+
+        // With the ID and without it, then the next search goes without it right away
+        assertEquals(listOf(true, false, false), requests.map { "Lrclib-App-Id" in it.headers })
+    }
+
+    @Test
+    fun lrcLibWaitsForRetryAfterAndAsksAgain() = runTest {
+        val body = "[${lrcLibEntry(200.0, synced = "[00:01.00]line")}]"
+        val source = LrcLibSource(client {
+            if (requests.size == 1) HttpStatusCode.TooManyRequests to "" else HttpStatusCode.OK to body
+        }, json, "Test/1.0", "test-app-id")
+
+        // Retry-After isn't set by the mock, so the wait is the default of a second
+        val found = source.find(query)!!
+
+        assertEquals("[00:01.00]line", found.text)
+        assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun lrcLibFailsWhenAskedToWaitTooLong() = runTest {
+        val engine = MockEngine {
+            respond(
+                "",
+                HttpStatusCode.TooManyRequests,
+                headersOf(HttpHeaders.RetryAfter, "60")
+            )
+        }
+        val source = LrcLibSource(HttpClient(engine), json, "Test/1.0", "test-app-id")
+
+        assertFailsWith<IOException> { source.find(query) }
+        assertEquals(1, engine.requestHistory.size)
+    }
+
+    @Test
+    fun lrcLibFailsOnAServerError() = runTest {
+        val source =
+            LrcLibSource(client { HttpStatusCode.InternalServerError to "" }, json, "Test/1.0", "test-app-id")
+
+        assertFailsWith<IOException> { source.find(query) }
+    }
+
+    @Test
+    fun betterLyricsReadsTheTimingOfTheTtml() = runTest {
+        val ttml = """<tt itunes:timing="Word"><body/></tt>"""
+        val body = """{"ttml":${JsonPrimitive(ttml)}}"""
+
+        val found = BetterLyricsSource(client { HttpStatusCode.OK to body }, json).find(query)!!
+
+        assertEquals(ttml, found.text)
+        assertEquals(LyricsSync.WORD, found.sync)
+        assertEquals(LyricsProvider.BETTER_LYRICS, found.source)
+        assertEquals("200", requests.single().url.parameters["d"])
+    }
+
+    @Test
+    fun betterLyricsHasNothingForASongThatNeedsAKey() = runTest {
+        val body = """{"error":"API key required"}"""
+
+        assertNull(
+            BetterLyricsSource(client { HttpStatusCode.Unauthorized to body }, json).find(
+                query
+            )
+        )
+        assertNull(BetterLyricsSource(client { HttpStatusCode.NotFound to "" }, json).find(query))
+    }
+
+    @Test
+    fun betterLyricsAsksWithoutTheAlbumFirst() = runTest {
+        val body = """{"ttml":"<tt/>"}"""
+        val source = BetterLyricsSource(client { HttpStatusCode.OK to body }, json)
+
+        source.find(query.copy(album = "Album"))!!
+
+        assertNull(requests.single().url.parameters["al"])
+    }
+
+    @Test
+    fun betterLyricsAsksWithTheAlbumWhenThereIsNothingWithoutIt() = runTest {
+        val body = """{"ttml":"<tt/>"}"""
+        val source = BetterLyricsSource(
+            client { request ->
+                if (request.url.parameters["al"] == null)
+                    HttpStatusCode.Unauthorized to ""
+                else
+                    HttpStatusCode.OK to body
+            },
+            json,
+        )
+
+        val found = source.find(query.copy(album = "Album"))!!
+
+        assertEquals("<tt/>", found.text)
+        assertEquals(listOf(null, "Album"), requests.map { it.url.parameters["al"] })
+    }
+
+    @Test
+    fun betterLyricsFailsOnAServerError() = runTest {
+        val source = BetterLyricsSource(client { HttpStatusCode.BadGateway to "" }, json)
+
+        assertFailsWith<IOException> { source.find(query) }
+    }
+
+    private val lyricsPlusBody =
+        """{"type":"Word","metadata":{"source":"Apple"},"lyrics":[{"time":0,"text":"la"}]}"""
+
+    @Test
+    fun lyricsPlusMovesOnToTheNextMirror() = runTest {
+        val source = LyricsPlusSource(
+            client { request ->
+                if (request.url.host == "down.test")
+                    HttpStatusCode.BadGateway to ""
+                else
+                    HttpStatusCode.OK to lyricsPlusBody
+            },
+            json,
+            listOf("https://down.test", "https://up.test"),
+        )
+
+        val found = source.find(query)!!
+
+        assertEquals(lyricsPlusBody, found.text)
+        assertEquals(LyricsSync.WORD, found.sync)
+        assertEquals("Apple", found.credit)
+        assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun lyricsPlusHasNothingWhenAMirrorFoundNothing() = runTest {
+        val source = LyricsPlusSource(
+            client { request ->
+                if (request.url.host == "down.test")
+                    HttpStatusCode.BadGateway to ""
+                else
+                    HttpStatusCode.NotFound to """{"error":{}}"""
+            },
+            json,
+            listOf("https://down.test", "https://empty.test"),
+        )
+
+        assertNull(source.find(query))
+    }
+
+    @Test
+    fun lyricsPlusFailsWhenNoMirrorAnswers() = runTest {
+        val source = LyricsPlusSource(
+            client { HttpStatusCode.BadGateway to "" },
+            json,
+            listOf("https://a.test", "https://b.test"),
+        )
+
+        assertFailsWith<IOException> { source.find(query) }
+    }
+}
