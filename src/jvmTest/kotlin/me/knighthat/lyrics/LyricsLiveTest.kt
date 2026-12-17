@@ -61,6 +61,7 @@ class LyricsLiveTest {
     private val lrcLib = LrcLibSource(client, json, "lyrics-live-tests/1.0 (https://github.com/knighthat/lyrics)")
     private val betterLyrics = BetterLyricsSource(client, json)
     private val lyricsPlus = LyricsPlusSource(client, json)
+    private val youTube = YouTubeSource(client, json)
 
     @AfterTest
     fun close() = client.close()
@@ -96,6 +97,15 @@ class LyricsLiveTest {
         val found = assertNotNull(lyricsPlus.find(query), "No LyricsPlus mirror has ${query.title}")
 
         assertEquals(LyricsProvider.LYRICS_PLUS, found.source)
+        assertReadable(found)
+    }
+
+    @Test
+    fun youTubeHasTheSong() = runBlocking {
+        val found = assertNotNull(youTube.find(query), "YouTube Music has no lyrics for ${query.title}")
+
+        assertEquals(LyricsProvider.YOUTUBE, found.source)
+        assertEquals(LyricsSync.NONE, found.sync)
         assertReadable(found)
     }
 

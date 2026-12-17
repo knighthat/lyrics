@@ -22,6 +22,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -412,5 +413,83 @@ class LyricsSourcesTest {
         )
 
         assertFailsWith<IOException> { source.find(query) }
+    }
+
+    private val youTubeQuery = query.copy(origin = Origin.YOUTUBE, songId = "vid123")
+
+    private fun youTubeTabs(unselectable: Boolean = false) = """
+        {"contents":{"singleColumnMusicWatchNextResultsRenderer":{"tabbedRenderer":{
+        "watchNextTabbedResultsRenderer":{"tabs":[
+        {"tabRenderer":{"title":"Up next"}},
+        {"tabRenderer":{"title":"Lyrics","unselectable":$unselectable,"endpoint":{"browseEndpoint":{
+        "browseId":"MPLYt_abc","browseEndpointContextSupportedConfigs":{
+        "browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_TRACK_LYRICS"}}}}}},
+        {"tabRenderer":{"title":"Related","endpoint":{"browseEndpoint":{"browseId":"MPTRt_abc",
+        "browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{
+        "pageType":"MUSIC_PAGE_TYPE_TRACK_RELATED"}}}}}}]}}}}}
+    """.trimIndent()
+
+    private val youTubeLyrics = """
+        {"contents":{"sectionListRenderer":{"contents":[{"musicDescriptionShelfRenderer":{
+        "description":{"runs":[{"text":"first line\nsecond line"}]},
+        "footer":{"runs":[{"text":"Source: Musixmatch"}]}}}]}}}
+    """.trimIndent()
+
+    @Test
+    fun youTubeFindsThePlainLyricsOfAVideo() = runTest {
+        val source = YouTubeSource(client { request ->
+            HttpStatusCode.OK to if (request.url.encodedPath.endsWith("/next")) youTubeTabs() else youTubeLyrics
+        }, json)
+
+        val found = source.find(youTubeQuery)!!
+
+        assertEquals("first line\nsecond line", found.text)
+        assertEquals(LyricsSync.NONE, found.sync)
+        assertEquals(LyricsProvider.YOUTUBE, found.source)
+        assertEquals("Source: Musixmatch", found.credit)
+    }
+
+    @Test
+    fun youTubeAsksForTheVideoThenForTheLyricsPage() = runTest {
+        YouTubeSource(client { request ->
+            HttpStatusCode.OK to if (request.url.encodedPath.endsWith("/next")) youTubeTabs() else youTubeLyrics
+        }, json).find(youTubeQuery)
+
+        assertEquals(listOf("next", "browse"), requests.map { it.url.encodedPath.substringAfterLast('/') })
+        assertTrue("\"videoId\":\"vid123\"" in (requests[0].body as TextContent).text)
+        assertTrue("\"browseId\":\"MPLYt_abc\"" in (requests[1].body as TextContent).text)
+    }
+
+    @Test
+    fun youTubeIgnoresSongsOfOtherOrigins() = runTest {
+        val source = YouTubeSource(client { HttpStatusCode.OK to youTubeTabs() }, json)
+
+        assertNull(source.find(query.copy(origin = Origin.LOCAL)))
+        assertEquals(0, requests.size)
+    }
+
+    @Test
+    fun youTubeHasNothingForASongWithoutTheLyricsTab() = runTest {
+        val source = YouTubeSource(client { HttpStatusCode.OK to youTubeTabs(unselectable = true) }, json)
+
+        assertNull(source.find(youTubeQuery))
+        // The lyrics page is never asked for
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun youTubeHasNothingWhenTheLyricsPageHasNoText() = runTest {
+        val source = YouTubeSource(client { request ->
+            HttpStatusCode.OK to if (request.url.encodedPath.endsWith("/next")) youTubeTabs() else "{}"
+        }, json)
+
+        assertNull(source.find(youTubeQuery))
+    }
+
+    @Test
+    fun youTubeFailsOnAServerError() = runTest {
+        val source = YouTubeSource(client { HttpStatusCode.InternalServerError to "" }, json)
+
+        assertFailsWith<IOException> { source.find(youTubeQuery) }
     }
 }

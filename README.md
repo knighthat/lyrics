@@ -8,6 +8,7 @@ Android, JVM (desktop), iOS, macOS, tvOS, watchOS, Linux, Windows, JavaScript an
 | [LRCLIB](https://lrclib.net) | Plain, LRC, and word timing from its lyricsfile |
 | [Better Lyrics](https://github.com/boidushya/better-lyrics) | TTML, mostly timed per word |
 | LyricsPlus (the server of YouLy+) | Its own JSON, mostly timed per word, asked on a few mirrors |
+| YouTube Music | Plain lyrics of its own songs, by the id of the video, with who provided them |
 
 `parseLyrics` reads what they give, and what you stored, as plain text, timed lines, or lines with
 timed words and background vocals.
@@ -94,9 +95,14 @@ val finder = LyricsFinder(
         LrcLibSource(client, json, "MyPlayer/1.0 (https://example.com)"),
         BetterLyricsSource(client, json),
         LyricsPlusSource(client, json),
+        YouTubeSource(client, json),
     )
 )
 ```
+
+`YouTubeSource` only answers for songs of `Origin.YOUTUBE`, which it looks up by `songId`, the id of
+the video. It uses YouTube's own undocumented API, so it may stop working without notice. It gives
+plain lyrics, so put it last: the finder prefers the most finely timed.
 
 LRCLIB wants an app that names itself, and gives more requests to one with an id
 (`LrcLibSource(client, json, userAgent, appId)`). An id it doesn't know is left out afterwards,
@@ -154,7 +160,7 @@ With Koin:
 ```kotlin
 single { HttpClient() }
 single { Json { ignoreUnknownKeys = true } }
-single { LyricsFinder(listOf(LrcLibSource(get(), get(), USER_AGENT), BetterLyricsSource(get(), get()), LyricsPlusSource(get(), get()))) }
+single { LyricsFinder(listOf(LrcLibSource(get(), get(), USER_AGENT), BetterLyricsSource(get(), get()), LyricsPlusSource(get(), get()), YouTubeSource(get(), get()))) }
 ```
 
 ## Tests
@@ -163,6 +169,6 @@ single { LyricsFinder(listOf(LrcLibSource(get(), get(), USER_AGENT), BetterLyric
 
 ## Tests on the real services
 
-`./gradlew liveTests` runs only the tests that ask LRCLIB, Better Lyrics and LyricsPlus for a
+`./gradlew liveTests` runs only the tests that ask LRCLIB, Better Lyrics, LyricsPlus and YouTube Music for a
 well-known song. They need the network, nothing else. A service that is down, or doesn't have the
 song, fails a test, which is the point, but look at the message before blaming the library.

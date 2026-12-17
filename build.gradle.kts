@@ -115,15 +115,18 @@ kotlin {
 }
 
 // Live tests ask the real services, so `jvmTest` skips them and `liveTests` runs only them
-val jvmTest = tasks.named<Test>("jvmTest") {
+tasks.named<Test>("jvmTest") {
     filter.excludeTestsMatching("*LiveTest")
 }
 tasks.register<Test>("liveTests") {
     description = "Runs the tests that ask the real lyrics services; needs the network"
     group = "verification"
-    dependsOn("jvmTestClasses")
-    testClassesDirs = files(jvmTest.map { it.testClassesDirs })
-    classpath = files(jvmTest.map { it.classpath })
+
+    // The classes jvmTest runs, without running jvmTest itself
+    val tests = kotlin.jvm().compilations.getByName("test")
+    dependsOn(tests.compileTaskProvider)
+    testClassesDirs = tests.output.classesDirs
+    classpath = tests.output.allOutputs + tests.runtimeDependencyFiles!!
     useJUnit()
     filter.includeTestsMatching("*LiveTest")
     // The services change, so a passing run says nothing about the next
