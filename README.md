@@ -42,7 +42,8 @@ Node.js, native Linux, Windows and macOS, and Apple devices.
 
 ## Implement
 
-Releases are on [JitPack](https://jitpack.io/#knighthat/lyrics), one for each tag. Take the newest
+Releases are on [JitPack](https://jitpack.io/#knighthat/lyrics), one tag a day named
+`vYYYY.MM.DD` when something changed. Take the newest
 from the [releases](https://github.com/knighthat/lyrics/releases).
 
 Add the repository, in `settings.gradle.kts`. The library builds on
