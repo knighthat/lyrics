@@ -31,10 +31,12 @@ import me.knighthat.kreate.common.LyricsSync
 import me.knighthat.kreate.common.Origin
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 import kotlin.test.Test
 import okio.IOException
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class LyricsSourcesTest {
 
@@ -192,6 +194,104 @@ class LyricsSourcesTest {
 
         assertFailsWith<IOException> { source.find(query) }
         assertEquals(1, engine.requestHistory.size)
+    }
+
+    /** Answers [answers] in order, repeating the last; [requests] sees every call. */
+    private fun sequence(vararg answers: Pair<HttpStatusCode, Map<String, String>>): HttpClient {
+        var next = 0
+        return HttpClient(MockEngine { request ->
+            requests += request
+            val (status, headers) = answers[minOf(next++, answers.lastIndex)]
+            respond(
+                "[]",
+                status,
+                headersOf(*headers.map { (k, v) -> k to listOf(v) }.toTypedArray())
+            )
+        })
+    }
+
+    private val limited = HttpStatusCode.TooManyRequests to emptyMap<String, String>()
+    private val ok = HttpStatusCode.OK to emptyMap<String, String>()
+
+    @Test
+    fun lrcLibUsesRetryAfterInsteadOfTheDefaultWait() = runTest {
+        val source = LrcLibSource(
+            sequence(HttpStatusCode.TooManyRequests to mapOf(HttpHeaders.RetryAfter to "0"), ok),
+            json, "Test/1.0", "test-app-id"
+        )
+
+        // The default wait is a second, so a quicker retry means the header was read
+        val start = TimeSource.Monotonic.markNow()
+        assertNull(source.find(query))
+
+        assertEquals(2, requests.size)
+        assertTrue(start.elapsedNow() < 1.seconds)
+    }
+
+    @Test
+    fun lrcLibWaitsAtLeastTheDefaultWhenRetryAfterIsNotSeconds() = runTest {
+        val date = "Wed, 21 Oct 2026 07:28:00 GMT"
+        val source = LrcLibSource(
+            sequence(HttpStatusCode.TooManyRequests to mapOf(HttpHeaders.RetryAfter to date), ok),
+            json, "Test/1.0", "test-app-id"
+        )
+
+        val start = TimeSource.Monotonic.markNow()
+        assertNull(source.find(query))
+
+        assertEquals(2, requests.size)
+        assertTrue(start.elapsedNow() >= 1.seconds)
+    }
+
+    @Test
+    fun lrcLibAsksOnlyOnceMoreWhenStillLimited() = runTest {
+        val source = LrcLibSource(
+            sequence(HttpStatusCode.TooManyRequests to mapOf(HttpHeaders.RetryAfter to "0")),
+            json, "Test/1.0", "test-app-id"
+        )
+
+        assertFailsWith<IOException> { source.find(query) }
+        assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun lrcLibStillRetriesAfterTheAppIdIsRefusedAndTheServerLimits() = runTest {
+        val source = LrcLibSource(
+            sequence(
+                HttpStatusCode.Unauthorized to emptyMap(),
+                HttpStatusCode.TooManyRequests to mapOf(HttpHeaders.RetryAfter to "0"),
+                ok
+            ),
+            json, "Test/1.0", "test-app-id"
+        )
+
+        assertNull(source.find(query))
+
+        assertEquals(listOf(true, false, false), requests.map { "Lrclib-App-Id" in it.headers })
+    }
+
+    @Test
+    fun lrcLibIsNotLimitedForeverByOneLimitedSearch() = runTest {
+        val source = LrcLibSource(
+            sequence(HttpStatusCode.TooManyRequests to mapOf(HttpHeaders.RetryAfter to "0"), ok, ok),
+            json, "Test/1.0", "test-app-id"
+        )
+
+        assertNull(source.find(query))
+        assertNull(source.find(query))
+
+        // 429 + retry, then the next search goes straight through
+        assertEquals(3, requests.size)
+    }
+
+    @Test
+    fun betterLyricsAndLyricsPlusFailWhenLimited() = runTest {
+        assertFailsWith<IOException> {
+            BetterLyricsSource(sequence(limited), json).find(query)
+        }
+        assertFailsWith<IOException> {
+            LyricsPlusSource(sequence(limited), json, listOf("https://a.example")).find(query)
+        }
     }
 
     @Test
