@@ -4,7 +4,7 @@
 name: Release
 
 # JitPack publishes a git tag the first time somebody asks for it, so a release is a tag. This
-# makes one named after the day, vYYYY.MM.DD, when something that can change a result has
+# makes one named after the day, YYYY-MM-DD, when something that can change a result has
 # changed since the last. Running it by hand does the same, and does nothing twice in a day.
 on:
   schedule:
@@ -31,14 +31,15 @@ jobs:
       - name: Decide
         id: decide
         run: |
-          tag="v$(date -u +%Y.%m.%d)"
+          tag="$(date -u +%Y-%m-%d)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
             echo "$tag exists, nothing to do"
             echo "release=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          last="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+          # Older tags were named vYYYY.MM.DD, so the newest is found by date and not by name
+          last="$(git tag --list 'v*' '[0-9]*' --sort=-creatordate | head -n 1)"
           # What changes the library or how JitPack builds it; a README or an example is not a release
           if [ -n "$last" ] && git diff --quiet "$last" HEAD -- \
               src build.gradle.kts settings.gradle.kts gradle.properties gradle gradlew gradlew.bat jitpack.yml; then
