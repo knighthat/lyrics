@@ -3,9 +3,9 @@
 
 name: Release
 
-# JitPack publishes a git tag the first time somebody asks for it, so a release is a tag. This
-# makes one named after the day, YYYY-MM-DD, when something that can change a result has
-# changed since the last. Running it by hand does the same, and does nothing twice in a day.
+# A release is a git tag. This makes one named after the day, YYYY-MM-DD, and publishes it to Maven
+# Central, when something that can change a result has changed since the last. Running it by hand
+# does the same, and does nothing twice in a day.
 on:
   schedule:
     - cron: '0 3 * * *'
@@ -22,6 +22,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      tag: ${{ steps.decide.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,9 +43,9 @@ jobs:
           fi
           # Older tags were named vYYYY.MM.DD, so the newest is found by date and not by name
           last="$(git tag --list 'v*' '[0-9]*' --sort=-creatordate | head -n 1)"
-          # What changes the library or how JitPack builds it; a README or an example is not a release
+          # What changes the library; a README or an example is not a release
           if [ -n "$last" ] && git diff --quiet "$last" HEAD -- \
-              src build.gradle.kts settings.gradle.kts gradle.properties gradle gradlew gradlew.bat jitpack.yml; then
+              src build.gradle.kts settings.gradle.kts gradle.properties gradle gradlew gradlew.bat; then
             echo "Nothing changed since $last"
             echo "release=false" >> "$GITHUB_OUTPUT"
           else
@@ -74,13 +77,27 @@ jobs:
           TAG: ${{ steps.decide.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
 
-      # Asks JitPack to build it now, so a failure shows here and the first user doesn't wait
-      - name: Build on JitPack
-        if: steps.decide.outputs.release == 'true'
-        run: |
-          curl -sS --max-time 900 "https://jitpack.io/api/builds/com.github.${GITHUB_REPOSITORY%%/*}/${GITHUB_REPOSITORY##*/}/$TAG" || true
-          curl -sS --max-time 1200 -o /dev/null -w '%{http_code}\n' \
-            "https://jitpack.io/com/github/$GITHUB_REPOSITORY/$TAG/build.log" \
-            || echo "::warning::JitPack did not answer, check https://jitpack.io/#$GITHUB_REPOSITORY"
+  # Apple targets only build on a Mac, so everything is published from here
+  maven-central:
+    needs: release
+    if: needs.release.outputs.release == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Publish
+        run: VERSION="${TAG#v}" ./gradlew publishAndReleaseToMavenCentral --no-configuration-cache
         env:
-          TAG: ${{ steps.decide.outputs.tag }}
+          # The tag without its v, Maven Central doesn't take a version twice
+          TAG: ${{ needs.release.outputs.tag }}
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}

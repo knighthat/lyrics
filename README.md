@@ -42,22 +42,18 @@ Node.js, native Linux, Windows and macOS, and Apple devices.
 
 ## Implement
 
-Releases are on [JitPack](https://jitpack.io/#knighthat/lyrics), one tag a day named
-`YYYY-MM-DD` when something changed. Take the newest
-from the [releases](https://github.com/knighthat/lyrics/releases).
+Releases are on [Maven Central](https://central.sonatype.com/artifact/me.knighthat/lyrics), one
+version a day named `YYYY-MM-DD` when something changed. Take the newest from the
+[releases](https://github.com/knighthat/lyrics/releases).
 
-Add the repository, in `settings.gradle.kts`. The library builds on
-[kreate-common](https://jitpack.io/#knighthat/kreate-common), which JitPack serves from a group of
-its own, so let it have the subgroups too:
+Maven Central is a default repository in most projects. If yours doesn't have it, in
+`settings.gradle.kts`:
 
 ```kotlin
 dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://jitpack.io") {
-            content { includeGroupAndSubgroups("com.github.knighthat") }
-        }
     }
 }
 ```
@@ -69,7 +65,7 @@ source set:
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            implementation("com.github.knighthat.lyrics:lyrics:<version>")
+            implementation("me.knighthat:lyrics:<version>")
         }
         jvmMain.dependencies {
             implementation("io.ktor:ktor-client-cio:<ktor version>")
@@ -79,9 +75,6 @@ kotlin {
 ```
 
 In an Android or a JVM only project, the same lines go in `dependencies { }`.
-
-JitPack builds on Linux, so there are no Apple artifacts (iOS, macOS, tvOS and watchOS). The group is
-`com.github.knighthat.lyrics`, not `me.knighthat`.
 
 ## Use
 

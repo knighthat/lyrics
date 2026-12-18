@@ -2,7 +2,7 @@
 
 One small program for each kind of platform. They all do the same: ask the sources for the lyrics
 of a song and show them. They run against the library in the folder above, so they always match
-its code. An app of your own depends on `com.github.knighthat:lyrics` instead.
+its code. An app of your own depends on `me.knighthat:lyrics` instead.
 
 | Example | Platform | Shows |
 |---|---|---|

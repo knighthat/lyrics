@@ -61,7 +61,6 @@ jobs:
           - name: Offline, JVM, Android, JS, Wasm, Linux
             os: ubuntu-latest
             tasks: build
-            skipApple: true
           # The simulators need a Mac
           - name: Offline, Apple
             os: macos-latest
@@ -69,7 +68,6 @@ jobs:
           - name: Offline, Windows
             os: windows-latest
             tasks: mingwX64Test
-            skipApple: true
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -81,8 +79,6 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew ${{ matrix.tasks }} --continue
-        env:
-          JITPACK: ${{ matrix.skipApple || 'false' }}
 
   live:
     name: Live

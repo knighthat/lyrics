@@ -31,7 +31,7 @@ dependencyResolutionManagement {
 rootProject.name = "lyrics-examples"
 
 // The library next to it, so an example always runs against the code in this repository. An app
-// of your own depends on "com.github.knighthat:lyrics:<version>" instead.
+// of your own depends on "me.knighthat:lyrics:<version>" instead.
 includeBuild("..")
 
 include(":jvm", ":android", ":web", ":node", ":native", ":apple")
