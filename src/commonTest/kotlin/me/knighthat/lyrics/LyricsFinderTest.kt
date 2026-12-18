@@ -135,7 +135,7 @@ class LyricsFinderTest {
             fail("Expected a LyricsException")
         } catch (e: LyricsException) {
             assertSame(first, e.cause)
-            assertTrue(second in first.suppressed)
+            assertTrue(second in first.suppressedExceptions)
         }
     }
 

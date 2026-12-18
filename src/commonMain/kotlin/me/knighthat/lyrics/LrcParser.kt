@@ -22,19 +22,19 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** A line's time, `[01:02.34]`; the fraction may have 1 to 3 digits, or be missing. */
-private val LINE_TIME = Regex("""\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?]""")
+private val LINE_TIME = Regex("""\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]""")
 
 /**
  * A word's time in enhanced LRC, `<01:02.34>`. Some editors write it like a line's time,
  * `[01:02.34]`, after the line's own: inside a line it can only time a word.
  */
 private val WORD_TIME =
-    Regex("""<(\d+):(\d{1,2})(?:[.:](\d{1,3}))?>|\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?]""")
+    Regex("""<(\d+):(\d{1,2})(?:[.:](\d{1,3}))?>|\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]""")
 
 private val SPACES = Regex("""\s+""")
 
 /** `[offset:+500]`, milliseconds to show the lyrics earlier by, later when negative. */
-private val OFFSET = Regex("""^\s*\[offset:\s*([+-]?\d+)\s*]\s*$""", RegexOption.IGNORE_CASE)
+private val OFFSET = Regex("""^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$""", RegexOption.IGNORE_CASE)
 
 /** "5", "50" and "500" all are half a second. */
 private fun MatchResult.time(): Duration {
