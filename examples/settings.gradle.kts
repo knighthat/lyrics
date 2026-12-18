@@ -25,10 +25,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // kreate-common, which the library builds on
-        maven("https://jitpack.io") {
-            content { includeGroupAndSubgroups("com.github.knighthat") }
-        }
     }
 }
 

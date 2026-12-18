@@ -27,15 +27,6 @@ the one for its platform, and `HttpClient()` finds it:
 | Windows | `ktor-client-winhttp` |
 | Apple devices | `ktor-client-darwin` |
 
-The library builds on [kreate-common](https://jitpack.io/#knighthat/kreate-common), which is on
-JitPack, so an app needs that repository too:
-
-```kotlin
-maven("https://jitpack.io") {
-    content { includeGroupAndSubgroups("com.github.knighthat") }
-}
-```
-
 ## Running them
 
 From this folder, with the wrapper of the library:

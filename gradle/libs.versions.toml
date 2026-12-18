@@ -5,7 +5,7 @@
 agp = "9.5.3"
 coroutines = "1.11.0"
 kotlin = "2.5.0"
-kreate-common = "v2026.12.17"
+kreate-common = "2026.12.18"
 ktor = "3.6.2"
 minSdk = "24"
 okio = "3.18.2"
@@ -15,7 +15,7 @@ serialization = "1.13.0"
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
-kreate-common = { module = "com.github.knighthat.kreate-common:kreate-common", version.ref = "kreate-common" }
+kreate-common = { module = "me.knighthat:kreate-common", version.ref = "kreate-common" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
