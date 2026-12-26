@@ -9,7 +9,7 @@ kreate-common = "2026.12.18"
 ktor = "3.6.2"
 maven-publish = "0.37.0"
 minSdk = "24"
-okio = "3.18.2"
+okio = "3.19.0"
 serialization = "1.13.0"
 
 [libraries]
