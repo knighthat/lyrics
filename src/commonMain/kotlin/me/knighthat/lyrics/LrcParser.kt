@@ -34,7 +34,7 @@ private val WORD_TIME =
 private val SPACES = Regex("""\s+""")
 
 /** `[offset:+500]`, milliseconds to show the lyrics earlier by, later when negative. */
-private val OFFSET = Regex("""^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$""", RegexOption.IGNORE_CASE)
+internal val OFFSET = Regex("""^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$""", RegexOption.IGNORE_CASE)
 
 /** "5", "50" and "500" all are half a second. */
 private fun MatchResult.time(): Duration {
@@ -115,7 +115,7 @@ private fun words(rest: String, lineStart: Duration): List<LyricsWord> {
         .filter { it.text.isNotEmpty() }
 }
 
-private fun LyricsLine.shiftedBy(by: Duration): LyricsLine {
+internal fun LyricsLine.shiftedBy(by: Duration): LyricsLine {
     fun Duration.shifted() = (this + by).coerceAtLeast(Duration.ZERO)
     return copy(
         start = start.shifted(),

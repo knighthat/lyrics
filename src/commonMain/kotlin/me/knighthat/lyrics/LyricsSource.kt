@@ -40,7 +40,7 @@ interface LyricsSource {
 /**
  * Lyrics a [LyricsSource] found.
  *
- * @property text the lyrics as the source gave them: plain text, LRC, TTML or the source's JSON
+ * @property text the lyrics as the source gave them: plain text, LRC, KRC, TTML or the source's JSON
  * @property sync how finely [text] is timed
  * @property source the provider of the source that found them
  * @property credit who the source names as the provider of the lyrics, as it words it, like

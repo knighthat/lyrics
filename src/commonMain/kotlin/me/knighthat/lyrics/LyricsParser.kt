@@ -32,6 +32,7 @@ private val logger = KtorSimpleLogger("me.knighthat.lyrics.LyricsParser")
  *
  * - TTML, like Better Lyrics', starts with `<`;
  * - the JSON of LyricsPlus starts with `{`;
+ * - the text of a KRC file, like KuGou's, has lines starting with a time like `[62340,2000]`;
  * - LRC and enhanced LRC have lines starting with a time like `[01:02.34]`;
  * - anything else is plain text.
  *
@@ -44,6 +45,7 @@ suspend fun parseLyrics(text: String): LyricsContent = withContext(Dispatchers.D
         when {
             trimmed.startsWith("<") -> parseTtml(trimmed)
             trimmed.startsWith("{") -> parseLyricsPlus(trimmed)
+            isKrc(trimmed) -> parseKrc(trimmed)
             else -> parseLrc(trimmed)
         } ?: PlainLyrics(trimmed)
     } catch (e: CancellationException) {

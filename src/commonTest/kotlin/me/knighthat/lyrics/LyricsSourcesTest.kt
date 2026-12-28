@@ -492,4 +492,51 @@ class LyricsSourcesTest {
 
         assertFailsWith<IOException> { source.find(youTubeQuery) }
     }
+
+    /** A made up KRC file, "[1000,500]<0,500,0>la" after a byte order mark. */
+    private val krc = "a3JjMTjbGsglTcDm0Lewo2dTL8VN37NG7vk9Q1FcISr2"
+
+    private fun kuGouClient(
+        song: String = "Song",
+        duration: Long = 200_000,
+        content: String = krc,
+    ) = client { request ->
+        HttpStatusCode.OK to if (request.url.encodedPath == "/search")
+            """{"status":200,"candidates":[{"id":"1","accesskey":"KEY","song":"$song",""" +
+                    """"singer":"Artist","duration":$duration}]}"""
+        else
+            """{"status":200,"content":"$content"}"""
+    }
+
+    @Test
+    fun kuGouGivesTheDecryptedKrc() = runTest {
+        val found = KuGouSource(kuGouClient(song = "Song (Live)"), json).find(query)!!
+
+        assertEquals("[1000,500]<0,500,0>la", found.text)
+        assertEquals(LyricsSync.WORD, found.sync)
+        assertEquals(LyricsProvider.KUGOU, found.source)
+        assertEquals("Artist - Song", requests[0].url.parameters["keyword"])
+        assertEquals("200000", requests[0].url.parameters["duration"])
+        assertEquals("1", requests[1].url.parameters["id"])
+        assertEquals("KEY", requests[1].url.parameters["accesskey"])
+    }
+
+    @Test
+    fun kuGouSkipsOtherSongsAndOtherVersions() = runTest {
+        assertNull(KuGouSource(kuGouClient(song = "Other song"), json).find(query))
+        assertNull(KuGouSource(kuGouClient(duration = 260_000), json).find(query))
+
+        // Nothing is downloaded
+        assertEquals(listOf("/search", "/search"), requests.map { it.url.encodedPath })
+    }
+
+    @Test
+    fun kuGouFailsWhenRefusedOrTheFileIsDamaged() = runTest {
+        val refused = client { HttpStatusCode.OK to """{"status":403}""" }
+
+        assertFailsWith<IOException> { KuGouSource(refused, json).find(query) }
+        assertFailsWith<IllegalArgumentException> {
+            KuGouSource(kuGouClient(content = krc.dropLast(12)), json).find(query)
+        }
+    }
 }

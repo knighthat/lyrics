@@ -237,4 +237,76 @@ class LyricsParserTest {
         assertEquals(words, words.coarsenedTo(LyricsSync.WORD))
         assertEquals(lines, lines.coarsenedTo(LyricsSync.WORD))
     }
+
+    // <editor-fold desc="KRC">
+    @Test
+    fun krcHasItsWordsCountedFromTheLine() = runTest {
+        val lyrics = synced(
+            "[ar:Someone]\r\n[12000,2600]<0,400,0>Is <400,400,0>this<800,100,0> <900,1700,0>real?"
+        )
+        val line = lyrics.lines.single()
+
+        assertEquals(LyricsSync.WORD, lyrics.sync)
+        assertEquals("Is this real?", line.text)
+        assertEquals(listOf("Is ", "this ", "real?"), line.words.map { it.text })
+        assertEquals(listOf(12.seconds, 12.4.seconds, 12.9.seconds), line.words.map { it.start })
+        assertEquals(listOf(12.4.seconds, 12.8.seconds, 14.6.seconds), line.words.map { it.end })
+        assertEquals(12.seconds, line.start)
+        assertEquals(14.6.seconds, line.end)
+    }
+
+    @Test
+    fun krcOffsetShowsTheLyricsEarlier() = runTest {
+        val line = synced("[offset:500]\n[2000,1000]<0,1000,0>la").lines.single()
+
+        assertEquals(1.5.seconds, line.start)
+        assertEquals(1.5.seconds, line.words.single().start)
+    }
+    // </editor-fold>
+
+    // <editor-fold desc="KRC credits">
+    private fun krc(vararg lines: String) =
+        lines.mapIndexed { i, line -> "[${i * 1000},900]<0,900,0>$line" }.joinToString("\n")
+
+    @Test
+    fun krcLeavesOutTheTitleAndTheCredits() = runTest {
+        val lyrics = synced(
+            "[ti:Song (Mixed)]\n[ar:Artist、Other]\n" + krc(
+                "Song (Mixed) - Artist", "Lyrics by：A", "Composed by: B", "作词：C", "词：D",
+                "编曲/制作人：E", "first", "second",
+            )
+        )
+
+        assertEquals(listOf("first", "second"), lyrics.lines.map { it.text })
+        assertEquals(6.seconds, lyrics.lines.first().start)
+    }
+
+    @Test
+    fun krcLeavesOutATitleThatWritesTheArtistDifferently() = runTest {
+        val lyrics = synced("[ti:Song]\n[ar:G. Artist]\n" + krc("Artist - Song", "作词：A", "first"))
+
+        assertEquals(listOf("first"), lyrics.lines.map { it.text })
+    }
+
+    @Test
+    fun krcKeepsSungLinesThatLookLikeCredits() = runTest {
+        // Who sings in a duet, a dash, and a credit after the singing started
+        val lines = arrayOf("男：first", "Song - and dance", "曲：last")
+
+        assertEquals(lines.toList(), synced("[ti:Song]\n[ar:Artist]\n" + krc(*lines)).lines.map { it.text })
+    }
+
+    @Test
+    fun krcOfOnlyCreditsKeepsThem() = runTest {
+        assertEquals(listOf("作曲：A"), synced(krc("作曲：A")).lines.map { it.text })
+    }
+
+    @Test
+    fun krcReadsHtmlEntities() = runTest {
+        val line = synced(krc("I&apos;m &amp;apos;")).lines.single()
+
+        assertEquals("I'm &apos;", line.text)
+        assertEquals("I'm &apos;", line.words.single().text)
+    }
+    // </editor-fold>
 }

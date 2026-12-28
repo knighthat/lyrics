@@ -41,7 +41,7 @@ mavenPublishing {
     if (providers.gradleProperty("signingInMemoryKey").isPresent) signAllPublications()
     pom {
         name = "lyrics"
-        description = "Finds and parses synced lyrics (LRC, TTML, LyricsPlus) from Kotlin Multiplatform"
+        description = "Finds and parses synced lyrics (LRC, KRC, TTML, LyricsPlus) from Kotlin Multiplatform"
         url = "https://github.com/knighthat/lyrics"
         licenses {
             license {
