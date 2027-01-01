@@ -539,4 +539,73 @@ class LyricsSourcesTest {
             KuGouSource(kuGouClient(content = krc.dropLast(12)), json).find(query)
         }
     }
+
+    private fun appleSong(
+        id: Long,
+        title: String = "Song",
+        millis: Long = 200_000,
+        album: String = "Other",
+        artist: String = "Artist",
+    ) = """{"trackId":$id,"trackName":"$title","artistName":"$artist",""" +
+            """"collectionName":"$album","trackTimeMillis":$millis}"""
+
+    private val appleTtml = """<tt itunes:timing="Word"><body/></tt>"""
+
+    private fun paxsenixClient(
+        vararg results: String,
+        status: HttpStatusCode = HttpStatusCode.OK,
+    ) = client { request ->
+        if (request.url.host == "itunes.apple.com")
+            HttpStatusCode.OK to """{"results":[${results.joinToString(",")}]}"""
+        else
+            status to """{"ttmlContent":${JsonPrimitive(appleTtml)}}"""
+    }
+
+    @Test
+    fun paxsenixGivesTheTtmlOfTheSongItSearchedFor() = runTest {
+        val found = PaxsenixSource(paxsenixClient(appleSong(7)), json).find(query)!!
+
+        assertEquals(appleTtml, found.text)
+        assertEquals(LyricsSync.WORD, found.sync)
+        assertEquals(LyricsProvider.PAXSENIX, found.source)
+        assertEquals("Artist Song", requests[0].url.parameters["term"])
+        assertEquals("7", requests[1].url.parameters["id"])
+    }
+
+    @Test
+    fun paxsenixPicksTheExactTitleThenTheAlbumThenTheClosestLength() = runTest {
+        suspend fun picked(vararg results: String): String? {
+            requests.clear()
+            PaxsenixSource(paxsenixClient(*results), json).find(query.copy(album = "Album"))
+            return requests[1].url.parameters["id"]
+        }
+
+        assertEquals("2", picked(appleSong(1, title = "Song (Remix)", album = "Album"), appleSong(2)))
+        assertEquals("2", picked(appleSong(1), appleSong(2, album = "Album", millis = 202_000)))
+        assertEquals("2", picked(appleSong(1, millis = 202_000), appleSong(2, millis = 201_000)))
+    }
+
+    @Test
+    fun paxsenixSkipsOtherSongsAndVersions() = runTest {
+        val client = paxsenixClient(
+            appleSong(1, title = "Other song"),
+            appleSong(2, artist = "Someone else"),
+            appleSong(3, millis = 260_000),
+        )
+
+        assertNull(PaxsenixSource(client, json).find(query))
+        assertNull(PaxsenixSource(client, json).find(query.copy(artists = emptyList())))
+
+        // Only the one search, no lyrics are asked for
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun paxsenixHasNothingForAnUnknownTrackAndFailsWhenBusy() = runTest {
+        val unknown = paxsenixClient(appleSong(1), status = HttpStatusCode.NotFound)
+        val busy = paxsenixClient(appleSong(1), status = HttpStatusCode.ServiceUnavailable)
+
+        assertNull(PaxsenixSource(unknown, json).find(query))
+        assertFailsWith<IOException> { PaxsenixSource(busy, json).find(query) }
+    }
 }

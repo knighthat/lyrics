@@ -16,12 +16,22 @@
 
 package me.knighthat.lyrics
 
+import me.knighthat.kreate.common.LyricsSync
 import kotlin.time.Duration
 
 private const val TTM = "http://www.w3.org/ns/ttml#metadata"
 private const val ITUNES = "http://music.apple.com/lyric-ttml-internal"
 
 private val SPACES = Regex("""\s+""")
+private val TIMING = Regex("""itunes:timing="(\w+)"""")
+
+/** From the `itunes:timing` of the TTML, timed per line when it doesn't say. */
+internal fun ttmlSync(ttml: String): LyricsSync =
+    when (TIMING.find(ttml)?.groupValues?.get(1)?.lowercase()) {
+        "word" -> LyricsSync.WORD
+        "none" -> LyricsSync.NONE
+        else -> LyricsSync.LINE
+    }
 
 /**
  * Reads TTML like Apple Music's: a `<p begin end>` per line, a `<span begin end>` per word or

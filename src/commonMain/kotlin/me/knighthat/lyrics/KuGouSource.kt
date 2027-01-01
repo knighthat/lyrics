@@ -112,10 +112,6 @@ class KuGouSource(
         return string("singer")?.simplified()?.contains(artist) == true
     }
 
-    /** Without what's in brackets, like "(Remastered)", punctuation, spaces and case. */
-    private fun String.simplified(): String =
-        replace(BRACKETS, "").ifBlank { this }.lowercase().filter { it.isLetterOrDigit() }
-
     private fun JsonObject.string(key: String): String? =
         this[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
 
@@ -123,8 +119,5 @@ class KuGouSource(
         private const val BASE_URL = "https://lyrics.kugou.com"
 
         private val DURATION_TOLERANCE = 3.seconds
-
-        /** Also the full-width ones of Chinese and Japanese titles. */
-        private val BRACKETS = Regex("""\([^)]*\)|\[[^\]]*\]|（[^）]*）|【[^】]*】""")
     }
 }

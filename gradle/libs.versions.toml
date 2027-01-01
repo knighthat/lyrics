@@ -5,7 +5,7 @@
 agp = "9.5.3"
 coroutines = "1.11.0"
 kotlin = "2.5.0"
-kreate-common = "2026.12.29"
+kreate-common = "2027.01.01"
 ktor = "3.6.3"
 maven-publish = "0.37.0"
 minSdk = "24"

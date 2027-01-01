@@ -63,6 +63,7 @@ class LyricsLiveTest {
     private val lyricsPlus = LyricsPlusSource(client, json)
     private val kuGou = KuGouSource(client, json)
     private val youTube = YouTubeSource(client, json)
+    private val paxsenix = PaxsenixSource(client, json)
 
     @AfterTest
     fun close() = client.close()
@@ -107,6 +108,15 @@ class LyricsLiveTest {
 
         assertEquals(LyricsProvider.KUGOU, found.source)
         assertEquals(LyricsSync.WORD, found.sync)
+        assertReadable(found)
+    }
+
+    /** Often busy: a `503` here is the service's, try again later. */
+    @Test
+    fun paxsenixHasTheSong() = runBlocking {
+        val found = assertNotNull(paxsenix.find(query), "Paxsenix has no lyrics for ${query.title}")
+
+        assertEquals(LyricsProvider.PAXSENIX, found.source)
         assertReadable(found)
     }
 

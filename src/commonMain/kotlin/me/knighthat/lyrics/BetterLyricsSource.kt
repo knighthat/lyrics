@@ -69,19 +69,10 @@ class BetterLyricsSource(private val client: HttpClient, private val json: Json)
         val ttml = json.parseToJsonElement(response.bodyAsText()).jsonObject["ttml"]
             ?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
-        return FoundLyrics(ttml, ttml.sync(), provider)
+        return FoundLyrics(ttml, ttmlSync(ttml), provider)
     }
-
-    /** From the `itunes:timing` of the TTML, timed per line when it doesn't say. */
-    private fun String.sync(): LyricsSync =
-        when (TIMING.find(this)?.groupValues?.get(1)?.lowercase()) {
-            "word" -> LyricsSync.WORD
-            "none" -> LyricsSync.NONE
-            else -> LyricsSync.LINE
-        }
 
     companion object {
         private const val BASE_URL = "https://lyrics-api.boidu.dev"
-        private val TIMING = Regex("""itunes:timing="(\w+)"""")
     }
 }

@@ -8,6 +8,7 @@ Android, JVM (desktop), iOS, macOS, tvOS, watchOS, Linux, Windows, JavaScript an
 | [LRCLIB](https://lrclib.net) | Plain, LRC, and word timing from its lyricsfile |
 | [Better Lyrics](https://github.com/boidushya/better-lyrics) | TTML, mostly timed per word |
 | LyricsPlus (the server of YouLy+) | Its own JSON, mostly timed per word, asked on a few mirrors |
+| [Lyrically API](https://lyrics.paxsenix.org) (Paxsenix) | Apple Music's TTML, mostly timed per word |
 | KuGou | KRC, timed per word, strong on Chinese and other Asian songs |
 | YouTube Music | Plain lyrics of its own songs, by the id of the video, with who provided them |
 
@@ -90,6 +91,7 @@ val finder = LyricsFinder(
         LrcLibSource(client, json, "MyPlayer/1.0 (https://example.com)"),
         BetterLyricsSource(client, json),
         LyricsPlusSource(client, json),
+        PaxsenixSource(client, json),
         KuGouSource(client, json),
         YouTubeSource(client, json),
     )
@@ -99,6 +101,10 @@ val finder = LyricsFinder(
 `YouTubeSource` only answers for songs of `Origin.YOUTUBE`, which it looks up by `songId`, the id of
 the video. It uses YouTube's own undocumented API, so it may stop working without notice. It gives
 plain lyrics, so put it last: the finder prefers the most finely timed.
+
+`PaxsenixSource` finds the song in Apple's iTunes Search API, US store, then asks Paxsenix for its
+lyrics. The service is often busy, which counts as a failed source. Apple limits the search to about
+20 requests a minute.
 
 `KuGouSource` uses endpoints KuGou doesn't document, so it may stop working without notice. The
 lines its lyrics start with, naming the song and who made it, are left out by `parseLyrics`.
@@ -168,6 +174,6 @@ single { LyricsFinder(listOf(LrcLibSource(get(), get(), USER_AGENT), BetterLyric
 
 ## Tests on the real services
 
-`./gradlew liveTests` runs only the tests that ask LRCLIB, Better Lyrics, LyricsPlus, KuGou and YouTube Music for a
+`./gradlew liveTests` runs only the tests that ask LRCLIB, Better Lyrics, LyricsPlus, Paxsenix, KuGou and YouTube Music for a
 well-known song. They need the network, nothing else. A service that is down, or doesn't have the
 song, fails a test, which is the point, but look at the message before blaming the library.
